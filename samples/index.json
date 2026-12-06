@@ -1,0 +1,10 @@
+{
+  "_comment": "녹음 음원으로 바꿀 때 이 파일을 채운다. 각 파일은 조성 C, 옥타브 4에서 그 계이름을 부른 소리다. 예: 우/do.wav 는 도(C4), 우/sol.wav 는 솔(G4). 발음 폴더 이름은 우, 두, 닷, 바. 계이름 키는 do di re me mi fa fi sol le la te ti. 없는 음은 임시 음색으로 난다.",
+  "version": 1,
+  "pronunciations": {
+    "우": { "referenceKey": "C", "referenceOctave": 4, "files": {} },
+    "두": { "referenceKey": "C", "referenceOctave": 4, "files": {} },
+    "닷": { "referenceKey": "C", "referenceOctave": 4, "files": {} },
+    "바": { "referenceKey": "C", "referenceOctave": 4, "files": {} }
+  }
+}

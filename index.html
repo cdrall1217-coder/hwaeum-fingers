@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>화음손가락</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <button type="button" class="icon-btn" data-action="drawer" aria-label="설정"></button>
+      <div class="readout">
+        <span class="section" id="section-label" hidden></span>
+        <div class="chord-name" id="chord-name"></div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn" data-action="listen-all" aria-label="전체 화음 듣기"></button>
+        <button type="button" class="icon-btn" data-action="fullscreen" aria-label="전체 화면"></button>
+      </div>
+    </header>
+    <main id="stage" class="stage"></main>
+    <footer id="dock" class="dock"></footer>
+  </div>
+  <aside id="drawer" class="drawer" aria-hidden="true" inert>
+    <div class="drawer-head">
+      <strong class="drawer-title">화음손가락</strong>
+      <button type="button" class="icon-btn" data-action="close-drawer" aria-label="닫기"></button>
+    </div>
+    <div id="mode-switch"></div>
+    <div id="tabs" class="tabs" role="tablist"></div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+  <div id="live" class="sr-only" aria-live="polite"></div>
+  <script src="data/test-voicings.js"></script>
+  <script src="data/song-catalog.js"></script>
+  <script src="js/theory.js"></script>
+  <script src="js/voicings.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/transport.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
