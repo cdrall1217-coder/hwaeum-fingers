@@ -17,10 +17,15 @@
     ["voicing", "보이싱"],
     ["prog", "진행"],
     ["sound", "소리"],
-    ["presets", "프리셋"],
   ];
 
-  const KIND = { cycle: "순환", song: "곡", user: "내 것" };
+  function catalog() {
+    return HF.songCatalog || { grades: [], difficulties: [], songs: [] };
+  }
+
+  function blankPresetQuery() {
+    return { difficulty: "", grade: "", publisher: "", q: "" };
+  }
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -56,6 +61,12 @@
 
   function visibleParts(s) {
     return HF.state.visibleParts(s);
+  }
+
+  function stageSyllable(s, partId) {
+    if (!s.currentChordId) return "";
+    const voicing = s.voicings[s.currentChordId] || {};
+    return HF.theory.syllableLabel(voicing[partId]);
   }
 
   function enabledChords(s) {
@@ -130,12 +141,11 @@
     const s = state();
     const stage = document.getElementById("stage");
     const parts = visibleParts(s);
-    const voicing = s.voicings[s.currentChordId] || {};
     stage.dataset.count = String(parts.length);
     stage.replaceChildren();
     parts.forEach((id) => {
       const part = HF.theory.PART_BY_ID[id];
-      const label = HF.theory.syllableLabel(voicing[id]);
+      const label = stageSyllable(s, id);
       const btn = el("button", {
         type: "button",
         class: "part",
@@ -413,6 +423,9 @@
       "data-index": String(index),
       "aria-label": "화음",
     });
+    const blank = el("option", { value: "" }, "–");
+    if (!selected) blank.selected = true;
+    sel.append(blank);
     chords.forEach((chord) => {
       const opt = el("option", { value: chord.id }, chordPlain(chord));
       if (chord.id === selected) opt.selected = true;
@@ -468,7 +481,8 @@
             el("input", {
               type: "number",
               min: "0",
-              max: "16",
+              max: "32",
+              step: "any",
               value: String(ev.beats || 0),
               "data-field": "beats",
               "data-index": String(index),
@@ -595,54 +609,167 @@
     ]);
   }
 
-  function renderPresets(s) {
-    const list = el("div", { class: "preset-list" });
-    HF.presets.builtin.concat(s.userPresets).forEach((preset) => {
-      const row = el("div", { class: "preset" + (preset.id === s.activePresetId ? " on" : "") });
-      row.append(
-        el("div", { class: "preset-name" }, [
-          el("span", { class: "preset-title" }, preset.title),
-          el("span", { class: "tag" }, KIND[preset.kind] || ""),
-        ]),
-        el("button", {
-          type: "button",
-          class: "text-btn",
-          "data-action": "load-preset",
-          "data-id": preset.id,
-        }, "불러오기"),
-      );
-      if (preset.kind === "user") {
-        row.append(el("button", {
-          type: "button",
-          class: "text-btn danger",
-          "data-action": "delete-preset",
-          "data-id": preset.id,
-        }, "삭제"));
-      }
-      list.append(row);
+  function presetForm() {
+    if (!HF.runtime.presetForm) HF.runtime.presetForm = blankPresetQuery();
+    return HF.runtime.presetForm;
+  }
+
+  function presetQuery() {
+    if (!HF.runtime.presetQuery) HF.runtime.presetQuery = blankPresetQuery();
+    return HF.runtime.presetQuery;
+  }
+
+  function songPresets() {
+    return HF.presets.builtin.filter((preset) => preset.kind === "song");
+  }
+
+  function cyclePresets() {
+    return HF.presets.builtin.filter((preset) => preset.kind === "cycle" && preset.id !== "core");
+  }
+
+  function difficultyMark(id) {
+    const item = (catalog().difficulties || []).find((row) => row.id === id);
+    return item ? (item.mark || item.label) : "";
+  }
+
+  function keyLabel(id) {
+    const key = HF.theory.KEYS.find((item) => item.id === id);
+    return key ? key.label : (id || "");
+  }
+
+  function meterLabel(signature) {
+    if (!signature || signature.length < 2) return "";
+    return signature[0] + "/" + signature[1];
+  }
+
+  function publishers() {
+    const names = [];
+    songPresets().forEach((preset) => {
+      if (preset.publisher && names.indexOf(preset.publisher) === -1) names.push(preset.publisher);
     });
-    return el("div", { class: "stack" }, [
-      list,
-      el("div", { class: "save-row" }, [
-        el("input", {
-          type: "text",
-          id: "preset-name",
-          "data-field": "preset-name",
-          placeholder: "프리셋 이름",
-          value: HF.runtime.presetDraft || "",
-          maxlength: "40",
-          autocomplete: "off",
-          spellcheck: "false",
-          "aria-label": "프리셋 이름",
-        }),
-        el("button", { type: "button", class: "text-btn", "data-action": "save-preset" }, "저장"),
-      ]),
-      el("button", {
-        type: "button",
-        class: "text-btn quiet",
-        "data-action": HF.runtime.confirmReset ? "reset-all" : "reset-ask",
-      }, HF.runtime.confirmReset ? "다시 누르면 처음 설정으로" : "처음 설정으로"),
+    names.sort();
+    return names;
+  }
+
+  function queryIsOpen(query) {
+    return !query.difficulty && !query.grade && !query.publisher && !String(query.q || "").trim();
+  }
+
+  function matchingSongs(query) {
+    const q = String(query.q || "").trim().toLowerCase();
+    return songPresets().filter((preset) => {
+      if (query.difficulty && preset.difficulty !== query.difficulty) return false;
+      if (query.grade && preset.grade !== query.grade) return false;
+      if (query.publisher && preset.publisher !== query.publisher) return false;
+      if (q && preset.title.toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+
+  function selectBox(field, value, options, label) {
+    const sel = el("select", { "data-field": field, "aria-label": label });
+    options.forEach((option) => {
+      const node = el("option", { value: option.id }, option.label);
+      if (option.id === value) node.selected = true;
+      sel.append(node);
+    });
+    return sel;
+  }
+
+  function songButton(preset) {
+    const meta = [keyLabel(preset.key), meterLabel(preset.timeSignature), difficultyMark(preset.difficulty)].filter(Boolean).join(" · ");
+    const title = el("span", { class: "song-title" }, preset.title);
+    if (preset.needsPlaybackReview) title.append(el("span", { class: "tag review" }, "검수"));
+    const btn = el("button", {
+      type: "button",
+      class: "song-btn" + (preset.id === state().activePresetId ? " on" : ""),
+      "data-action": "load-preset",
+      "data-id": preset.id,
+    }, [
+      title,
+      el("span", { class: "song-meta" }, meta),
     ]);
+    return btn;
+  }
+
+  function renderPresetPopup() {
+    const s = state();
+    const form = presetForm();
+    const query = presetQuery();
+    const filters = document.getElementById("preset-filters");
+    const body = document.getElementById("preset-pop-body");
+    filters.replaceChildren(
+      selectBox("preset-difficulty", form.difficulty, [{ id: "", label: "난이도 전체" }].concat(catalog().difficulties || []), "난이도"),
+      selectBox("preset-grade", form.grade, [{ id: "", label: "학년군 전체" }].concat(catalog().grades || []), "학년군"),
+      selectBox("preset-publisher", form.publisher, [{ id: "", label: "출판사 전체" }].concat(publishers().map((name) => ({ id: name, label: name }))), "출판사"),
+      el("input", {
+        type: "search",
+        "data-field": "preset-q",
+        value: form.q || "",
+        placeholder: "곡명",
+        autocomplete: "off",
+        spellcheck: "false",
+        "aria-label": "곡명 검색",
+      }),
+      el("button", { type: "button", class: "text-btn", "data-action": "preset-search" }, "찾기"),
+      el("button", { type: "button", class: "text-btn", "data-action": "preset-clear" }, "조건 초기화"),
+    );
+    const songs = matchingSongs(query);
+    const list = el("div", { class: "song-list" });
+    if (!songs.length) list.append(el("p", { class: "group-label" }, "없음"));
+    songs.forEach((preset) => list.append(songButton(preset)));
+    const blocks = [list];
+    if (queryIsOpen(query)) {
+      const cycles = cyclePresets();
+      if (cycles.length) {
+        blocks.push(el("p", { class: "group-label" }, "순환"));
+        cycles.forEach((preset) => blocks.push(songButton(preset)));
+      }
+    }
+    blocks.push(el("p", { class: "group-label" }, "내 프리셋"));
+    if (s.userPresets.length) {
+      s.userPresets.forEach((preset) => {
+        blocks.push(el("div", { class: "user-preset" }, [
+          songButton(preset),
+          el("button", {
+            type: "button",
+            class: "text-btn danger",
+            "data-action": "delete-preset",
+            "data-id": preset.id,
+          }, "삭제"),
+        ]));
+      });
+    }
+    blocks.push(el("div", { class: "save-row" }, [
+      el("input", {
+        type: "text",
+        id: "preset-name",
+        "data-field": "preset-name",
+        placeholder: "프리셋 이름",
+        value: HF.runtime.presetDraft || "",
+        maxlength: "40",
+        autocomplete: "off",
+        spellcheck: "false",
+        "aria-label": "프리셋 이름",
+      }),
+      el("button", { type: "button", class: "text-btn", "data-action": "save-preset" }, "저장"),
+    ]));
+    blocks.push(el("button", {
+      type: "button",
+      class: "text-btn quiet",
+      "data-action": HF.runtime.confirmReset ? "reset-all" : "reset-ask",
+    }, HF.runtime.confirmReset ? "다시 누르면 처음 설정으로" : "처음 설정으로"));
+    body.replaceChildren(el("div", { class: "stack" }, blocks));
+  }
+
+  function syncPresetPopup() {
+    const pop = document.getElementById("preset-pop");
+    if (!pop) return;
+    const open = !!HF.runtime.presetOpen;
+    pop.hidden = !open;
+    pop.classList.toggle("open", open);
+    if (open) pop.removeAttribute("inert");
+    else pop.setAttribute("inert", "");
   }
 
   function renderDrawer() {
@@ -682,7 +809,6 @@
       voicing: renderVoicing,
       prog: renderProgression,
       sound: renderSound,
-      presets: renderPresets,
     }[HF.runtime.drawerTab] || renderParts;
     body.replaceChildren(view(s));
     HF.runtime.renderedTab = HF.runtime.drawerTab;
@@ -713,9 +839,8 @@
       renderStage();
       return;
     }
-    const voicing = s.voicings[s.currentChordId] || {};
     parts.forEach((id, index) => {
-      const label = HF.theory.syllableLabel(voicing[id]);
+      const label = stageSyllable(s, id);
       const syl = buttons[index].querySelector(".syllable");
       if (syl.textContent !== label) {
         syl.textContent = label;
@@ -740,7 +865,7 @@
       chipEl.classList.toggle("is-armed", !!(rt.playing && rt.countingIn && index === rt.progIndex));
       const fill = chipEl.querySelector(".fill");
       if (fill) {
-        const pct = current && rt.eventBeats ? ((rt.eventBeat + 1) / rt.eventBeats) * 100 : 0;
+        const pct = current && rt.eventBeats ? Math.min(100, ((rt.eventBeat + 1) / rt.eventBeats) * 100) : 0;
         fill.style.width = pct + "%";
       }
     });
@@ -809,6 +934,7 @@
     renderStage();
     renderDock();
     renderDrawer();
+    syncPresetPopup();
     paintLive();
     syncFullscreen();
   }
@@ -863,48 +989,40 @@
     if (!preset) return;
     if (HF.transport.isPlaying()) HF.transport.stop();
     HF.state.update((s) => {
-      s.voicings = structuredClone(preset.voicings);
-      s.customChords = structuredClone(preset.customChords || []);
-      s.enabledChordIds = preset.enabledChordIds.slice();
-      s.key = preset.key;
-      s.timeSignature = preset.timeSignature.slice();
-      s.bpm = preset.bpm;
-      s.countIn = !!preset.countIn;
-      s.countInBars = preset.countInBars || 1;
-      s.loop = !!preset.loop;
-      s.metronome = preset.metronome !== false;
-      s.progression = structuredClone(preset.progression);
-      s.mode = preset.openIn || "manual";
-      s.currentChordId = (s.progression[0] && s.progression[0].chordId) || s.enabledChordIds[0];
-      s.activePresetId = preset.id;
       if (preset.kind === "user") {
-        if (preset.octave) s.octave = preset.octave;
-        if (preset.partCount === 2 || preset.partCount === 3 || preset.partCount === 4) {
-          s.partCount = preset.partCount;
-        } else if (preset.showBass != null) {
-          s.partCount = preset.showBass ? 4 : 3;
-        }
-        s.showBass = s.partCount === 4;
-        if (Array.isArray(preset.duoParts)) {
-          const melody = ["p1", "p2", "p3"];
-          const duo = preset.duoParts.filter((id, index, list) => melody.indexOf(id) !== -1 && list.indexOf(id) === index);
-          if (duo.length === 2) s.duoParts = duo;
-        }
-        if (preset.dockAlign === "left" || preset.dockAlign === "center" || preset.dockAlign === "right") {
-          s.dockAlign = preset.dockAlign;
-        }
-        if (preset.layout && preset.layout.length === 4) s.layout = preset.layout.slice();
-        if (preset.partOctaves) s.partOctaves = Object.assign({}, s.partOctaves, preset.partOctaves);
-        if (preset.pronunciation) s.pronunciation = preset.pronunciation;
-        if (preset.autoVoices) s.autoVoices = Object.assign({}, s.autoVoices, preset.autoVoices);
+        if (preset.voicings) s.voicings = structuredClone(preset.voicings);
+        if (preset.customChords) s.customChords = structuredClone(preset.customChords);
       }
+      if (preset.key) s.key = preset.key;
+      if (preset.timeSignature) s.timeSignature = preset.timeSignature.slice();
+      if (preset.bpm != null && preset.bpm !== "") s.bpm = Number(preset.bpm);
+      if (preset.enabledChordIds) s.enabledChordIds = preset.enabledChordIds.slice();
+      if (preset.progression) s.progression = structuredClone(preset.progression);
+      const first = s.progression[0];
+      s.currentChordId = first && first.chordId ? first.chordId : (first ? "" : s.currentChordId);
+      s.activePresetId = preset.id;
+      HF.theory.allChords(s.customChords).forEach((chord) => {
+        if (!s.voicings[chord.id]) s.voicings[chord.id] = HF.voicings.forChord(chord);
+      });
     });
+    HF.runtime.presetOpen = false;
     HF.runtime.progIndex = 0;
     HF.runtime.countingIn = false;
     HF.runtime.playing = false;
-    HF.runtime.drawer = false;
     HF.runtime.voicingChordId = state().currentChordId;
     HF.runtime.spokenId = null;
+    renderAll();
+  }
+
+  function swapParts(partId, otherId) {
+    HF.state.update((s) => {
+      const a = s.layout.indexOf(partId);
+      const b = s.layout.indexOf(otherId);
+      if (a < 0 || b < 0 || a === b) return;
+      const tmp = s.layout[a];
+      s.layout[a] = s.layout[b];
+      s.layout[b] = tmp;
+    });
     renderAll();
   }
 
@@ -969,8 +1087,39 @@
     const s = state();
     if (action === "drawer") {
       HF.runtime.drawer = !HF.runtime.drawer;
+      HF.runtime.presetOpen = false;
       HF.runtime.confirmReset = false;
       renderAll();
+      return;
+    }
+    if (action === "open-presets") {
+      HF.runtime.drawer = false;
+      HF.runtime.presetOpen = !HF.runtime.presetOpen;
+      if (HF.runtime.presetOpen) renderPresetPopup();
+      renderAll();
+      return;
+    }
+    if (action === "close-presets") {
+      HF.runtime.presetOpen = false;
+      HF.runtime.confirmReset = false;
+      renderAll();
+      return;
+    }
+    if (action === "preset-search") {
+      const form = presetForm();
+      HF.runtime.presetQuery = {
+        difficulty: form.difficulty || "",
+        grade: form.grade || "",
+        publisher: form.publisher || "",
+        q: form.q || "",
+      };
+      renderPresetPopup();
+      return;
+    }
+    if (action === "preset-clear") {
+      HF.runtime.presetForm = blankPresetQuery();
+      HF.runtime.presetQuery = blankPresetQuery();
+      renderPresetPopup();
       return;
     }
     if (action === "close-drawer") {
@@ -1238,6 +1387,7 @@
       });
       HF.runtime.presetDraft = "";
       renderAll();
+      if (HF.runtime.presetOpen) renderPresetPopup();
       return;
     }
     if (action === "delete-preset") {
@@ -1247,11 +1397,13 @@
         if (st.activePresetId === id) st.activePresetId = null;
       });
       renderAll();
+      if (HF.runtime.presetOpen) renderPresetPopup();
       return;
     }
     if (action === "reset-ask") {
       HF.runtime.confirmReset = true;
-      renderAll();
+      if (HF.runtime.presetOpen) renderPresetPopup();
+      else renderAll();
       return;
     }
     if (action === "reset-all") {
@@ -1260,6 +1412,7 @@
       HF.runtime.confirmReset = false;
       HF.runtime.progIndex = 0;
       HF.runtime.presetDraft = "";
+      HF.runtime.presetOpen = false;
       HF.runtime.voicingChordId = state().currentChordId;
       HF.runtime.spokenId = null;
       renderAll();
@@ -1269,8 +1422,21 @@
   function onClick(event) {
     const actionEl = event.target.closest("[data-action]");
     const inDrawer = !!event.target.closest("#drawer");
+    const inPreset = !!event.target.closest("#preset-pop");
+    if (eatPartClick && actionEl && actionEl.dataset.action === "hear-part") {
+      eatPartClick = false;
+      event.preventDefault();
+      return;
+    }
+    eatPartClick = false;
     if (actionEl) handle(actionEl);
     const toggler = actionEl && actionEl.dataset.action === "drawer";
+    const presetToggle = actionEl && (actionEl.dataset.action === "open-presets" || actionEl.dataset.action === "close-presets");
+    const presetBackdrop = event.target.id === "preset-pop";
+    if (HF.runtime.presetOpen && (presetBackdrop || (!inPreset && !presetToggle))) {
+      HF.runtime.presetOpen = false;
+      renderAll();
+    }
     if (HF.runtime.drawer && !inDrawer && !toggler) {
       HF.runtime.drawer = false;
       HF.runtime.confirmReset = false;
@@ -1287,6 +1453,14 @@
     if (!field) return;
     if (field === "preset-name") {
       HF.runtime.presetDraft = target.value;
+      return;
+    }
+    if (field === "preset-q" || field === "preset-difficulty" || field === "preset-grade" || field === "preset-publisher") {
+      const form = presetForm();
+      if (field === "preset-q") form.q = target.value;
+      if (field === "preset-difficulty") form.difficulty = target.value;
+      if (field === "preset-grade") form.grade = target.value;
+      if (field === "preset-publisher") form.publisher = target.value;
       return;
     }
     if (field === "volume") {
@@ -1323,6 +1497,7 @@
         const ev = s.progression[index];
         if (!ev) return;
         ev[field] = value;
+        if (field === "chordId") ev.empty = !value;
         if (field === "chordId" && index === HF.runtime.progIndex && !HF.transport.isPlaying()) {
           s.currentChordId = value;
         }
@@ -1343,8 +1518,9 @@
       if (state().bpm !== value) edit((s) => { s.bpm = value; });
     }
     if (field === "measures" || field === "beats") {
-      const max = field === "measures" ? 64 : 16;
-      const value = clamp(parseInt(target.value, 10) || 0, 0, max);
+      const max = field === "measures" ? 64 : 32;
+      const raw = field === "beats" ? parseFloat(target.value) : parseInt(target.value, 10);
+      const value = clamp(Math.round((raw || 0) * 1000) / 1000, 0, max);
       target.value = String(value);
       const index = Number(target.dataset.index);
       const ev = state().progression[index];
@@ -1385,6 +1561,12 @@
       return;
     }
     if (event.code === "Escape") {
+      if (HF.runtime.presetOpen) {
+        HF.runtime.presetOpen = false;
+        HF.runtime.confirmReset = false;
+        renderAll();
+        return;
+      }
       if (HF.runtime.drawer) {
         HF.runtime.drawer = false;
         renderAll();
@@ -1413,18 +1595,104 @@
     }
   }
 
+  let eatPartClick = false;
+  let partDrag = null;
+
+  function clearDragMarks() {
+    document.querySelectorAll("#stage .part").forEach((node) => {
+      node.classList.remove("is-drag", "is-drop");
+    });
+  }
+
+  function onPartPointerDown(event) {
+    const stage = document.getElementById("stage");
+    const part = event.target.closest(".part");
+    if (!part || !stage.contains(part)) return;
+    if (event.button != null && event.button !== 0) return;
+    partDrag = {
+      id: part.dataset.part,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+      pointerId: event.pointerId,
+    };
+    try { if (part.setPointerCapture) part.setPointerCapture(event.pointerId); } catch (e) { /* synthetic or unsupported */ }
+  }
+
+  function partAtPoint(x, y) {
+    const stack = document.elementsFromPoint(x, y);
+    for (let i = 0; i < stack.length; i += 1) {
+      const part = stack[i].closest && stack[i].closest("#stage .part");
+      if (part) return part;
+    }
+    return null;
+  }
+
+  function onPartPointerMove(event) {
+    if (!partDrag || event.pointerId !== partDrag.pointerId) return;
+    const dx = event.clientX - partDrag.x;
+    const dy = event.clientY - partDrag.y;
+    if (!partDrag.moved && dx * dx + dy * dy < 100) return;
+    partDrag.moved = true;
+    const over = partAtPoint(event.clientX, event.clientY);
+    document.querySelectorAll("#stage .part").forEach((node) => {
+      node.classList.toggle("is-drag", node.dataset.part === partDrag.id);
+      node.classList.toggle("is-drop", !!(over && node === over && node.dataset.part !== partDrag.id));
+    });
+  }
+
+  function onPartPointerUp(event) {
+    if (!partDrag || event.pointerId !== partDrag.pointerId) return;
+    const drag = partDrag;
+    partDrag = null;
+    const over = partAtPoint(event.clientX, event.clientY);
+    clearDragMarks();
+    if (!drag.moved) return;
+    eatPartClick = true;
+    root.setTimeout(() => { eatPartClick = false; }, 400);
+    if (over && over.dataset.part !== drag.id) swapParts(drag.id, over.dataset.part);
+  }
+
   function init() {
     const menu = document.querySelector('[data-action="drawer"]');
     const listen = document.querySelector('[data-action="listen-all"]');
     const close = document.querySelector('[data-action="close-drawer"]');
+    const presetClose = document.querySelector('[data-action="close-presets"]');
     if (menu) menu.replaceChildren(icon("menu"));
     if (listen) listen.replaceChildren(icon("listen"));
     if (close) close.replaceChildren(icon("close"));
+    if (presetClose) presetClose.replaceChildren(icon("close"));
     document.addEventListener("click", onClick);
     const drawer = document.getElementById("drawer");
     drawer.addEventListener("input", onField);
     drawer.addEventListener("change", onField);
     drawer.addEventListener("focusout", onBlur);
+    const pop = document.getElementById("preset-pop");
+    pop.addEventListener("input", onField);
+    pop.addEventListener("change", onField);
+    pop.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !event.target || !event.target.dataset) return;
+      if (event.target.dataset.field !== "preset-q") return;
+      event.preventDefault();
+      const form = presetForm();
+      form.q = event.target.value;
+      HF.runtime.presetQuery = {
+        difficulty: form.difficulty || "",
+        grade: form.grade || "",
+        publisher: form.publisher || "",
+        q: form.q || "",
+      };
+      renderPresetPopup();
+    });
+    const stage = document.getElementById("stage");
+    stage.addEventListener("pointerdown", onPartPointerDown);
+    stage.addEventListener("pointermove", onPartPointerMove);
+    stage.addEventListener("pointerup", onPartPointerUp);
+    stage.addEventListener("pointercancel", (event) => {
+      if (!partDrag || event.pointerId !== partDrag.pointerId) return;
+      partDrag = null;
+      clearDragMarks();
+    });
     document.addEventListener("keydown", onKey);
     document.addEventListener("fullscreenchange", syncFullscreen);
     renderAll();

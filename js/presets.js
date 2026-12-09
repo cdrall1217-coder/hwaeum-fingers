@@ -99,11 +99,13 @@
     }),
   ];
 
-  const songs = (root.HF && root.HF.songCatalog) || [];
+  const catalog = (root.HF && root.HF.songCatalog) || {};
+  const songs = Array.isArray(catalog) ? catalog : (catalog.songs || []);
   songs.forEach((song) => {
     if (!song || !song.id) return;
     if (builtin.some((item) => item.id === song.id)) return;
-    builtin.push(pack(song));
+    if (typeof song.progression === "string" && HF.songs) builtin.push(HF.songs.prepare(song));
+    else builtin.push(pack(song));
   });
 
   function byId(id) {

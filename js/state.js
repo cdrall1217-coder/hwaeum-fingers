@@ -58,8 +58,8 @@
         state.voicings[chord.id] = HF.voicings.forChord(chord);
       }
     });
-    state.progression = (state.progression || []).filter((ev) => ev && ids.has(ev.chordId));
-    if (!ids.has(state.currentChordId)) {
+    state.progression = (state.progression || []).filter((ev) => ev && (ev.empty || typeof ev.chordId === "string"));
+    if (state.currentChordId && !ids.has(state.currentChordId)) {
       state.currentChordId = (state.progression[0] && state.progression[0].chordId) || state.enabledChordIds[0];
     }
     const parts = ["p1", "p2", "p3", "bass"];

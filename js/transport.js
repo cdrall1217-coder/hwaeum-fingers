@@ -14,6 +14,7 @@
     events: [],
     beatDur: 0.5,
     beatsPerBar: 4,
+    beatCursor: 0,
     loop: true,
     metronome: true,
     playToken: 0,
@@ -26,7 +27,7 @@
   function eventBeats(ev, beatsPerBar) {
     const measures = Math.max(0, Number(ev.measures) || 0);
     const beats = Math.max(0, Number(ev.beats) || 0);
-    return Math.max(1, measures * beatsPerBar + beats);
+    return measures * beatsPerBar + beats;
   }
 
   function isPlaying() {
@@ -64,6 +65,7 @@
   }
 
   function scheduleChord(chordId, when, seconds) {
+    if (!chordId) return;
     const state = HF.state.get();
     const parts = visibleVoiceParts(state);
     if (!parts.length) return;
@@ -87,6 +89,7 @@
       if (transport.evIndex >= transport.events.length) {
         if (transport.loop && transport.events.length) {
           transport.evIndex = 0;
+          transport.beatCursor = 0;
         } else {
           transport.cues.push({ time: transport.builtUntil, kind: "end" });
           transport.builtUntil = Infinity;
@@ -94,25 +97,47 @@
         }
       }
       const ev = transport.events[transport.evIndex];
-      const beats = eventBeats(ev, transport.beatsPerBar);
+      const dur = eventBeats(ev, transport.beatsPerBar);
+      if (!(dur > 0)) {
+        transport.evIndex += 1;
+        continue;
+      }
+      const startBeat = transport.beatCursor;
       const start = transport.builtUntil;
-      for (let b = 0; b < beats; b += 1) {
-        const time = start + b * transport.beatDur;
+      const chordId = ev.chordId || "";
+      const bar = transport.beatsPerBar;
+      transport.cues.push({
+        time: start,
+        kind: "beat",
+        beatInBar: ((Math.floor(startBeat) % bar) + bar) % bar,
+        countingIn: false,
+        progIndex: transport.evIndex,
+        chordId,
+        eventBeat: 0,
+        eventBeats: dur,
+        isChordStart: true,
+      });
+      const endBeat = startBeat + dur;
+      const firstClick = Math.ceil(startBeat - 1e-6);
+      for (let k = firstClick; k < endBeat - 1e-6; k += 1) {
+        const time = start + (k - startBeat) * transport.beatDur;
+        const beatInBar = ((k % bar) + bar) % bar;
         transport.cues.push({
           time,
           kind: "beat",
-          beatInBar: b % transport.beatsPerBar,
+          beatInBar,
           countingIn: false,
           progIndex: transport.evIndex,
-          chordId: ev.chordId,
-          eventBeat: b,
-          eventBeats: beats,
-          isChordStart: b === 0,
+          chordId,
+          eventBeat: k - startBeat,
+          eventBeats: dur,
+          isChordStart: false,
         });
-        if (transport.metronome) HF.audio.scheduleClick(time, b % transport.beatsPerBar === 0);
+        if (transport.metronome) HF.audio.scheduleClick(time, beatInBar === 0);
       }
-      scheduleChord(ev.chordId, start, beats * transport.beatDur);
-      transport.builtUntil = start + beats * transport.beatDur;
+      if (chordId) scheduleChord(chordId, start, dur * transport.beatDur);
+      transport.beatCursor = endBeat;
+      transport.builtUntil = start + dur * transport.beatDur;
       transport.evIndex += 1;
     }
   }
@@ -155,7 +180,7 @@
 
   async function play() {
     const state = HF.state.get();
-    const events = (state.progression || []).filter((ev) => ev && ev.chordId);
+    const events = (state.progression || []).filter((ev) => ev && (ev.chordId || ev.empty));
     if (!events.length) return;
     if (transport.running) halt();
 
@@ -164,6 +189,7 @@
     const beatDur = 60 / bpm;
     const syllables = [];
     events.forEach((ev) => {
+      if (!ev.chordId) return;
       const voicing = state.voicings[ev.chordId] || {};
       Object.keys(voicing).forEach((part) => syllables.push(voicing[part]));
     });
@@ -189,6 +215,7 @@
     transport.cues = [];
     transport.cueIndex = 0;
     transport.evIndex = 0;
+    transport.beatCursor = 0;
     transport.builtUntil = t0 + countBeats * beatDur;
     transport.running = true;
 
@@ -213,7 +240,7 @@
     HF.runtime.eventBeat = 0;
     HF.runtime.eventBeats = 1;
     HF.runtime.scrolledIndex = -1;
-    HF.state.update((s) => { s.currentChordId = events[0].chordId; }, { persist: false });
+    HF.state.update((s) => { s.currentChordId = events[0].chordId || ""; }, { persist: false });
     HF.ui.renderAll();
 
     buildAhead();
@@ -233,7 +260,7 @@
     const state = HF.state.get();
     const first = state.progression[0];
     if (first && was) {
-      HF.state.update((s) => { s.currentChordId = first.chordId; }, { persist: true });
+      HF.state.update((s) => { s.currentChordId = first.chordId || ""; }, { persist: true });
     }
     HF.ui.renderAll();
   }
