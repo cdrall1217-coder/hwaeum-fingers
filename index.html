@@ -9,7 +9,15 @@
 <body>
   <div id="app">
     <header class="topbar">
-      <button type="button" class="icon-btn" data-action="drawer" aria-label="설정"></button>
+      <div class="top-left">
+        <button type="button" class="icon-btn" data-action="drawer" aria-label="설정"></button>
+        <div class="piece">
+          <div id="piece-title" class="piece-title" hidden></div>
+          <button type="button" id="tonic" class="tonic" data-action="hear-tonic">
+            <span id="tonic-label"></span>
+          </button>
+        </div>
+      </div>
       <div class="readout">
         <span class="section" id="section-label" hidden></span>
         <div class="chord-name" id="chord-name"></div>

@@ -36,6 +36,7 @@
       progression: structuredClone(core.progression),
       userPresets: [],
       activePresetId: "core",
+      pieceTitle: "",
     };
   }
 
@@ -83,6 +84,7 @@
     if (!Array.isArray(state.timeSignature) || state.timeSignature.length < 2) state.timeSignature = [4, 4];
     if (!Array.isArray(state.userPresets)) state.userPresets = [];
     if (state.mode !== "auto" && state.mode !== "manual") state.mode = "manual";
+    if (typeof state.pieceTitle !== "string") state.pieceTitle = "";
     if (!HF.theory.PRONUNCIATIONS.includes(state.pronunciation)) state.pronunciation = "우";
     if (!HF.theory.KEYS.some((k) => k.id === state.key)) state.key = "C";
     state.octave = Math.max(2, Math.min(6, Number(state.octave) || 4));

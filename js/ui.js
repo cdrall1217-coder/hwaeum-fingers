@@ -162,7 +162,7 @@
     });
   }
 
-  function chordButton(chord, keyNum, currentId) {
+  function chordButton(chord, currentId) {
     const btn = el("button", {
       type: "button",
       class: "chord-btn" + (chord.id === currentId ? " is-on" : ""),
@@ -170,7 +170,6 @@
       "data-id": chord.id,
     });
     fillChord(btn, chord);
-    if (keyNum) btn.append(el("span", { class: "key", "aria-hidden": "true" }, String(keyNum)));
     return btn;
   }
 
@@ -224,8 +223,8 @@
       ]));
     } else {
       const row = el("div", { class: "dock-chords" });
-      enabledChords(s).forEach((chord, index) => {
-        row.append(chordButton(chord, index < 9 ? index + 1 : 0, s.currentChordId));
+      enabledChords(s).forEach((chord) => {
+        row.append(chordButton(chord, s.currentChordId));
       });
       const align = s.dockAlign === "left" || s.dockAlign === "right" ? s.dockAlign : "center";
       dock.className = "dock manual align-" + align;
@@ -815,8 +814,24 @@
     body.scrollTop = sameTab ? scroll : 0;
   }
 
+  function activePieceTitle(s) {
+    return s.pieceTitle || "";
+  }
+
   function paintReadout() {
     const s = state();
+    const title = activePieceTitle(s);
+    const titleEl = document.getElementById("piece-title");
+    if (titleEl) {
+      titleEl.textContent = title;
+      titleEl.hidden = !title;
+    }
+    const key = HF.theory.keyById(s.key);
+    const tonicText = (key.name || key.label) + " · 도=" + key.label;
+    const tonicLabel = document.getElementById("tonic-label");
+    const tonicBtn = document.getElementById("tonic");
+    if (tonicLabel && tonicLabel.textContent !== tonicText) tonicLabel.textContent = tonicText;
+    if (tonicBtn) tonicBtn.setAttribute("aria-label", tonicText + " 듣기");
     const section = sectionName();
     const sec = document.getElementById("section-label");
     sec.textContent = section;
@@ -957,6 +972,16 @@
     partIds.forEach(flashPart);
   }
 
+  function hearTonic() {
+    const s = state();
+    const midi = HF.theory.midiFor("do", s.key, s.octave);
+    if (midi == null) return;
+    HF.audio.playParts([{ partId: "tonic", syllableId: "do", midi }], {
+      pronunciation: s.pronunciation,
+      duration: 1.35,
+    });
+  }
+
   function selectChord(id) {
     if (HF.transport.isPlaying()) return;
     if (!id) return;
@@ -1001,6 +1026,7 @@
       const first = s.progression[0];
       s.currentChordId = first && first.chordId ? first.chordId : (first ? "" : s.currentChordId);
       s.activePresetId = preset.id;
+      s.pieceTitle = (preset.kind === "song" || preset.kind === "user") ? (preset.title || "") : "";
       HF.theory.allChords(s.customChords).forEach((chord) => {
         if (!s.voicings[chord.id]) s.voicings[chord.id] = HF.voicings.forChord(chord);
       });
@@ -1138,6 +1164,10 @@
     }
     if (action === "hear-part") {
       hear([node.dataset.part]);
+      return;
+    }
+    if (action === "hear-tonic") {
+      hearTonic();
       return;
     }
     if (action === "select-chord") {
@@ -1539,15 +1569,15 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
   }
 
-  function chordKeyIndex(code) {
-    if (!code) return -1;
+  function degreeFromCode(code) {
+    if (!code) return 0;
     let named = "";
     if (code.indexOf("Numpad") === 0) named = code.slice(6);
     else if (code.indexOf("Digit") === 0) named = code.slice(5);
-    else return -1;
+    else return 0;
     const n = Number(named);
-    if (!Number.isInteger(n) || n < 1 || n > 9) return -1;
-    return n - 1;
+    if (!Number.isInteger(n) || n < 1 || n > 7) return 0;
+    return n;
   }
 
   function onKey(event) {
@@ -1587,11 +1617,14 @@
       stepChord(event.code === "ArrowRight" ? 1 : -1);
       return;
     }
-    const index = chordKeyIndex(event.code);
-    if (index >= 0 && !HF.transport.isPlaying()) {
-      event.preventDefault();
-      const chord = enabledChords(state())[index];
-      if (chord) selectChord(chord.id);
+    const degree = degreeFromCode(event.code);
+    if (degree && !HF.transport.isPlaying()) {
+      const id = String(degree);
+      const enabled = state().enabledChordIds || [];
+      if (enabled.indexOf(id) !== -1 && HF.theory.chordById(id, state().customChords)) {
+        event.preventDefault();
+        selectChord(id);
+      }
     }
   }
 
@@ -1662,6 +1695,8 @@
     if (listen) listen.replaceChildren(icon("listen"));
     if (close) close.replaceChildren(icon("close"));
     if (presetClose) presetClose.replaceChildren(icon("close"));
+    const tonic = document.getElementById("tonic");
+    if (tonic && !tonic.querySelector(".ico")) tonic.append(icon("listen"));
     document.addEventListener("click", onClick);
     const drawer = document.getElementById("drawer");
     drawer.addEventListener("input", onField);

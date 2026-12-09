@@ -24,18 +24,18 @@
   const PC_TO_SYLLABLE = ["do", "di", "re", "me", "mi", "fa", "fi", "sol", "le", "la", "te", "ti"];
 
   const KEYS = [
-    { id: "C", label: "C", pc: 0 },
-    { id: "Db", label: "D♭", pc: 1 },
-    { id: "D", label: "D", pc: 2 },
-    { id: "Eb", label: "E♭", pc: 3 },
-    { id: "E", label: "E", pc: 4 },
-    { id: "F", label: "F", pc: 5 },
-    { id: "F#", label: "F♯", pc: 6 },
-    { id: "G", label: "G", pc: 7 },
-    { id: "Ab", label: "A♭", pc: 8 },
-    { id: "A", label: "A", pc: 9 },
-    { id: "Bb", label: "B♭", pc: 10 },
-    { id: "B", label: "B", pc: 11 },
+    { id: "C", label: "C", name: "다장조", pc: 0 },
+    { id: "Db", label: "D♭", name: "내림라장조", pc: 1 },
+    { id: "D", label: "D", name: "라장조", pc: 2 },
+    { id: "Eb", label: "E♭", name: "내림마장조", pc: 3 },
+    { id: "E", label: "E", name: "마장조", pc: 4 },
+    { id: "F", label: "F", name: "바장조", pc: 5 },
+    { id: "F#", label: "F♯", name: "올림바장조", pc: 6 },
+    { id: "G", label: "G", name: "사장조", pc: 7 },
+    { id: "Ab", label: "A♭", name: "내림가장조", pc: 8 },
+    { id: "A", label: "A", name: "가장조", pc: 9 },
+    { id: "Bb", label: "B♭", name: "내림나장조", pc: 10 },
+    { id: "B", label: "B", name: "나장조", pc: 11 },
   ];
 
   const KEY_BY_ID = Object.create(null);
