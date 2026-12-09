@@ -12,6 +12,9 @@
       version: 1,
       mode: core.openIn,
       layout: ["p1", "p2", "p3", "bass"],
+      partCount: 3,
+      duoParts: ["p1", "p2"],
+      dockAlign: "center",
       showBass: false,
       enabledChordIds: core.enabledChordIds.slice(),
       customChords: [],
@@ -64,6 +67,17 @@
     if (layout.length !== 4 || parts.some((id) => layout.indexOf(id) === -1)) {
       state.layout = parts.slice();
     }
+    if (state.partCount !== 2 && state.partCount !== 3 && state.partCount !== 4) {
+      state.partCount = state.showBass ? 4 : 3;
+    }
+    const melody = ["p1", "p2", "p3"];
+    const duo = [];
+    (Array.isArray(state.duoParts) ? state.duoParts : []).forEach((id) => {
+      if (melody.indexOf(id) !== -1 && duo.indexOf(id) === -1) duo.push(id);
+    });
+    state.duoParts = duo.length === 2 ? duo : ["p1", "p2"];
+    state.showBass = state.partCount === 4;
+    if (state.dockAlign !== "left" && state.dockAlign !== "right") state.dockAlign = "center";
     state.partOctaves = Object.assign({ p1: 0, p2: 0, p3: 0, bass: -1 }, state.partOctaves || {});
     state.autoVoices = Object.assign({ p1: false, p2: false, p3: false, bass: false }, state.autoVoices || {});
     if (!Array.isArray(state.timeSignature) || state.timeSignature.length < 2) state.timeSignature = [4, 4];
@@ -94,6 +108,9 @@
           state.timeSignature = parsed.timeSignature || defaults().timeSignature;
           state.layout = parsed.layout || defaults().layout;
           state.enabledChordIds = parsed.enabledChordIds || defaults().enabledChordIds;
+          if (parsed.partCount == null) state.partCount = parsed.showBass ? 4 : 3;
+          if (!Array.isArray(parsed.duoParts)) state.duoParts = defaults().duoParts.slice();
+          if (parsed.dockAlign == null) state.dockAlign = "center";
           state.progression = parsed.progression || defaults().progression;
           state.customChords = parsed.customChords || [];
           state.userPresets = parsed.userPresets || [];
@@ -122,6 +139,18 @@
     return state;
   }
 
+  function visibleParts(s) {
+    const layout = Array.isArray(s.layout) ? s.layout : ["p1", "p2", "p3", "bass"];
+    const count = s.partCount === 2 || s.partCount === 4 ? s.partCount : 3;
+    const duo = new Set(Array.isArray(s.duoParts) ? s.duoParts : ["p1", "p2"]);
+    return layout.filter((id) => {
+      if (id === "bass") return count === 4;
+      if (id !== "p1" && id !== "p2" && id !== "p3") return false;
+      if (count === 2) return duo.has(id);
+      return true;
+    });
+  }
+
   HF.runtime = {
     playing: false,
     countingIn: false,
@@ -136,5 +165,5 @@
     spokenId: null,
   };
 
-  HF.state = { load, save, update, reset, get };
+  HF.state = { load, save, update, reset, get, visibleParts };
 })(typeof window !== "undefined" ? window : globalThis);

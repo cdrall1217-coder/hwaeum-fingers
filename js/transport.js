@@ -60,10 +60,7 @@
   }
 
   function visibleVoiceParts(state) {
-    return state.layout.filter((id) => {
-      if (id === "bass" && !state.showBass) return false;
-      return !!state.autoVoices[id];
-    });
+    return HF.state.visibleParts(state).filter((id) => !!state.autoVoices[id]);
   }
 
   function scheduleChord(chordId, when, seconds) {

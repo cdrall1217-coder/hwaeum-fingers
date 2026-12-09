@@ -55,7 +55,7 @@
   }
 
   function visibleParts(s) {
-    return s.layout.filter((id) => id !== "bass" || s.showBass);
+    return HF.state.visibleParts(s);
   }
 
   function enabledChords(s) {
@@ -217,9 +217,23 @@
       enabledChords(s).forEach((chord, index) => {
         row.append(chordButton(chord, index < 9 ? index + 1 : 0, s.currentChordId));
       });
-      dock.className = "dock manual";
+      const align = s.dockAlign === "left" || s.dockAlign === "right" ? s.dockAlign : "center";
+      dock.className = "dock manual align-" + align;
       dock.append(row);
     }
+  }
+
+  function segmentButtons(items, current, action, dataKey) {
+    return el("div", { class: "segment" + (items.length > 2 ? " cols-" + items.length : "") }, items.map((item) => {
+      const attrs = {
+        type: "button",
+        class: item.id === current ? "on" : "",
+        "data-action": action,
+        "aria-pressed": item.id === current ? "true" : "false",
+      };
+      attrs[dataKey] = item.id;
+      return el("button", attrs, item.label);
+    }));
   }
 
   function renderParts(s) {
@@ -253,8 +267,39 @@
       );
       order.append(card);
     });
+    const duo = new Set(s.duoParts || []);
+    const duoRow = el("div", { class: "choice" });
+    ["p1", "p2", "p3"].forEach((id) => {
+      const part = HF.theory.PART_BY_ID[id];
+      const on = duo.has(id);
+      const btn = el("button", {
+        type: "button",
+        class: "pick" + (on ? " on" : ""),
+        "data-action": "toggle-duo",
+        "data-part": id,
+        "aria-pressed": on ? "true" : "false",
+      }, part.name);
+      if (on) {
+        btn.style.background = part.color;
+        btn.style.color = part.ink;
+        btn.style.borderColor = "transparent";
+      }
+      duoRow.append(btn);
+    });
+    const count = s.partCount === 2 || s.partCount === 4 ? s.partCount : 3;
     return el("div", { class: "stack" }, [
-      settingRow("베이스 성부", switchBtn(s.showBass, { "data-action": "toggle-bass", "aria-label": "베이스 성부" })),
+      settingRow("성부", segmentButtons([
+        { id: "2", label: "2성부" },
+        { id: "3", label: "3성부" },
+        { id: "4", label: "4성부" },
+      ], String(count), "set-part-count", "data-count")),
+      count === 2 ? el("p", { class: "group-label" }, "사용할 파트") : null,
+      count === 2 ? duoRow : null,
+      settingRow("화음 버튼", segmentButtons([
+        { id: "left", label: "왼쪽" },
+        { id: "center", label: "중앙" },
+        { id: "right", label: "오른쪽" },
+      ], s.dockAlign || "center", "set-dock", "data-align")),
       el("p", { class: "group-label" }, "화면 위치"),
       order,
     ]);
@@ -794,7 +839,11 @@
     paintLive();
     if (state().soundOnChange) hear(visibleParts(state()));
     const btn = document.querySelector('.chord-btn[data-id="' + id + '"]');
-    if (btn && btn.scrollIntoView) btn.scrollIntoView({ inline: "center", block: "nearest" });
+    if (btn && btn.scrollIntoView) {
+      const align = state().dockAlign;
+      const inline = align === "left" ? "start" : (align === "right" ? "end" : "center");
+      btn.scrollIntoView({ inline, block: "nearest" });
+    }
   }
 
   function stepChord(dir) {
@@ -830,7 +879,20 @@
       s.activePresetId = preset.id;
       if (preset.kind === "user") {
         if (preset.octave) s.octave = preset.octave;
-        if (preset.showBass != null) s.showBass = !!preset.showBass;
+        if (preset.partCount === 2 || preset.partCount === 3 || preset.partCount === 4) {
+          s.partCount = preset.partCount;
+        } else if (preset.showBass != null) {
+          s.partCount = preset.showBass ? 4 : 3;
+        }
+        s.showBass = s.partCount === 4;
+        if (Array.isArray(preset.duoParts)) {
+          const melody = ["p1", "p2", "p3"];
+          const duo = preset.duoParts.filter((id, index, list) => melody.indexOf(id) !== -1 && list.indexOf(id) === index);
+          if (duo.length === 2) s.duoParts = duo;
+        }
+        if (preset.dockAlign === "left" || preset.dockAlign === "center" || preset.dockAlign === "right") {
+          s.dockAlign = preset.dockAlign;
+        }
         if (preset.layout && preset.layout.length === 4) s.layout = preset.layout.slice();
         if (preset.partOctaves) s.partOctaves = Object.assign({}, s.partOctaves, preset.partOctaves);
         if (preset.pronunciation) s.pronunciation = preset.pronunciation;
@@ -860,7 +922,10 @@
       countInBars: s.countInBars,
       loop: s.loop,
       metronome: s.metronome,
-      showBass: s.showBass,
+      showBass: s.partCount === 4,
+      partCount: s.partCount,
+      duoParts: s.duoParts.slice(),
+      dockAlign: s.dockAlign,
       customChords: structuredClone(s.customChords),
       voicings: structuredClone(s.voicings),
       enabledChordIds: s.enabledChordIds.slice(),
@@ -973,8 +1038,36 @@
       renderAll();
       return;
     }
-    if (action === "toggle-bass") {
-      HF.state.update((st) => { st.showBass = !st.showBass; });
+    if (action === "set-part-count") {
+      const count = Number(node.dataset.count);
+      if (count !== 2 && count !== 3 && count !== 4) return;
+      HF.state.update((st) => {
+        st.partCount = count;
+        st.showBass = count === 4;
+      });
+      renderAll();
+      return;
+    }
+    if (action === "toggle-duo") {
+      const id = node.dataset.part;
+      HF.state.update((st) => {
+        const melody = ["p1", "p2", "p3"];
+        if (melody.indexOf(id) === -1) return;
+        const duo = new Set((st.duoParts || ["p1", "p2"]).filter((partId) => melody.indexOf(partId) !== -1));
+        if (duo.has(id)) return;
+        const ordered = st.layout.filter((partId) => duo.has(partId));
+        if (ordered.length) duo.delete(ordered[0]);
+        duo.add(id);
+        st.duoParts = melody.filter((partId) => duo.has(partId));
+        if (st.duoParts.length !== 2) st.duoParts = ["p1", "p2"];
+      });
+      renderAll();
+      return;
+    }
+    if (action === "set-dock") {
+      const align = node.dataset.align;
+      if (align !== "left" && align !== "center" && align !== "right") return;
+      HF.state.update((st) => { st.dockAlign = align; });
       renderAll();
       return;
     }
@@ -1270,6 +1363,17 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
   }
 
+  function chordKeyIndex(code) {
+    if (!code) return -1;
+    let named = "";
+    if (code.indexOf("Numpad") === 0) named = code.slice(6);
+    else if (code.indexOf("Digit") === 0) named = code.slice(5);
+    else return -1;
+    const n = Number(named);
+    if (!Number.isInteger(n) || n < 1 || n > 9) return -1;
+    return n - 1;
+  }
+
   function onKey(event) {
     if (event.repeat || isTyping(event)) return;
     if (event.code === "Space") {
@@ -1301,8 +1405,7 @@
       stepChord(event.code === "ArrowRight" ? 1 : -1);
       return;
     }
-    const digits = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
-    const index = digits.indexOf(event.code);
+    const index = chordKeyIndex(event.code);
     if (index >= 0 && !HF.transport.isPlaying()) {
       event.preventDefault();
       const chord = enabledChords(state())[index];
