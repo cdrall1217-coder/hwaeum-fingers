@@ -871,6 +871,30 @@
     });
   }
 
+  function scrollChildX(container, child, align) {
+    if (!container || !child) return;
+    const cRect = container.getBoundingClientRect();
+    const eRect = child.getBoundingClientRect();
+    let next = container.scrollLeft;
+    if (align === "start") next += eRect.left - cRect.left;
+    else if (align === "end") next += eRect.right - cRect.right;
+    else next += (eRect.left - cRect.left) - (cRect.width - eRect.width) / 2;
+    const max = Math.max(0, container.scrollWidth - container.clientWidth);
+    container.scrollLeft = Math.max(0, Math.min(max, next));
+  }
+
+  function lockPageScroll() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    if (document.documentElement.scrollLeft || document.documentElement.scrollTop) {
+      document.documentElement.scrollLeft = 0;
+      document.documentElement.scrollTop = 0;
+    }
+    if (document.body.scrollLeft || document.body.scrollTop) {
+      document.body.scrollLeft = 0;
+      document.body.scrollTop = 0;
+    }
+  }
+
   function paintChips() {
     const rt = HF.runtime;
     document.querySelectorAll(".chip").forEach((chipEl) => {
@@ -887,7 +911,7 @@
     if (rt.playing && !rt.countingIn && rt.scrolledIndex !== rt.progIndex) {
       rt.scrolledIndex = rt.progIndex;
       const current = document.querySelector(".chip.is-current");
-      if (current && current.scrollIntoView) current.scrollIntoView({ inline: "center", block: "nearest" });
+      scrollChildX(current && current.parentElement, current, "center");
     }
   }
 
@@ -936,6 +960,29 @@
     const on = !!document.fullscreenElement;
     btn.replaceChildren(icon(on ? "exitfull" : "full"));
     btn.setAttribute("aria-label", on ? "전체 화면 끄기" : "전체 화면");
+    lockPageScroll();
+  }
+
+  function preventZoomGesture(event) {
+    if (event.cancelable) event.preventDefault();
+  }
+
+  function onTouchMove(event) {
+    if (event.touches && event.touches.length > 1 && event.cancelable) event.preventDefault();
+  }
+
+  function bindViewportLock() {
+    document.addEventListener("gesturestart", preventZoomGesture, { passive: false });
+    document.addEventListener("gesturechange", preventZoomGesture, { passive: false });
+    document.addEventListener("gestureend", preventZoomGesture, { passive: false });
+    document.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("scroll", lockPageScroll, { passive: true });
+    window.addEventListener("resize", lockPageScroll);
+    window.addEventListener("orientationchange", lockPageScroll);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", lockPageScroll);
+      window.visualViewport.addEventListener("scroll", lockPageScroll);
+    }
   }
 
   function renderAll() {
@@ -990,11 +1037,12 @@
     paintLive();
     if (state().soundOnChange) hear(visibleParts(state()));
     const btn = document.querySelector('.chord-btn[data-id="' + id + '"]');
-    if (btn && btn.scrollIntoView) {
+    if (btn) {
       const align = state().dockAlign;
       const inline = align === "left" ? "start" : (align === "right" ? "end" : "center");
-      btn.scrollIntoView({ inline, block: "nearest" });
+      scrollChildX(btn.parentElement, btn, inline);
     }
+    lockPageScroll();
   }
 
   function stepChord(dir) {
@@ -1730,7 +1778,9 @@
     });
     document.addEventListener("keydown", onKey);
     document.addEventListener("fullscreenchange", syncFullscreen);
+    bindViewportLock();
     renderAll();
+    lockPageScroll();
   }
 
   HF.ui = { init, renderAll, paintLive };
