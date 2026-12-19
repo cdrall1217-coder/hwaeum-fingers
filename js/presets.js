@@ -22,7 +22,7 @@
       key: "C",
       octave: 4,
       timeSignature: [4, 4],
-      bpm: 80,
+      bpm: 110,
       countIn: true,
       countInBars: 1,
       loop: true,
@@ -42,7 +42,6 @@
       kind: "cycle",
       title: "기본 화음",
       openIn: "manual",
-      bpm: 80,
       enabledChordIds: ["1", "2", "3", "4", "5", "6", "57"],
       progression: [
         ev("1", 1, 0, ""),
@@ -59,7 +58,6 @@
       kind: "cycle",
       title: "1–4–5–1",
       openIn: "auto",
-      bpm: 84,
       enabledChordIds: ["1", "4", "5"],
       progression: [
         ev("1", 1, 0, ""),
@@ -73,7 +71,6 @@
       kind: "cycle",
       title: "1–6–4–5",
       openIn: "auto",
-      bpm: 84,
       enabledChordIds: ["1", "6", "4", "5"],
       progression: [
         ev("1", 1, 0, ""),
@@ -88,7 +85,6 @@
       title: "3박 순환",
       openIn: "auto",
       timeSignature: [3, 4],
-      bpm: 96,
       enabledChordIds: ["1", "4", "5"],
       progression: [
         ev("1", 1, 0, ""),

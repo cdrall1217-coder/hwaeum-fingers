@@ -7,7 +7,7 @@
   // progression: 공백은 마디, 1+4는 한 마디를 균등 분할, 1(3)+4(1)은 박 수.
   // _ 는 화음 표기가 없는 마디다. 채우거나 지우지 않는다.
   // publisher가 빈 문자열이면 출판사 미정이며, 출판사 목록에 넣지 않는다.
-  // bpm은 비워 둔다. 값이 생기기 전에는 불러올 때 교실의 BPM을 유지한다.
+  // bpm은 교재별 적정 속도가 확정될 때까지 임시로 110을 사용한다.
   // needsPlaybackReview: 시트 마디 순서만 넣었다.
   // 상어가족은 못갖춘마디와 반복, 참 좋은 말과 Try everything은 도돌이표가
   // 자동 재생용으로 아직 확정되지 않았다.
@@ -31,6 +31,7 @@
         publisher: "미래엔",
         key: "G",
         meter: "2/4",
+        bpm: 110,
         difficulty: "easy",
         chords: "1,4,5",
         progression: "1 1 4 5 1 1 5 1 1 1 1 5 1 1 5 1",
@@ -42,6 +43,7 @@
         publisher: "",
         key: "C",
         meter: "4/4",
+        bpm: 110,
         difficulty: "mid",
         chords: "1,4,5",
         progression: "1 1 4+5 1 1 4 5 1",
@@ -53,6 +55,7 @@
         publisher: "",
         key: "C",
         meter: "4/4",
+        bpm: 110,
         difficulty: "mid",
         chords: "1,4,5",
         progression: "1 1 4+1 5 1 1 1+5 1 4 4+1 1 1+5 1 4 5 1",
@@ -64,6 +67,7 @@
         publisher: "",
         key: "C",
         meter: "2/4",
+        bpm: 110,
         difficulty: "easy",
         chords: "1,4,5",
         progression: "1 1 4 1 1 1 5 5 1 1 4 1 4 1 5 1 1 1 5 5 1 1 5 1",
@@ -75,6 +79,7 @@
         publisher: "",
         key: "G",
         meter: "4/4",
+        bpm: 110,
         difficulty: "easy",
         chords: "1,4,5,6",
         progression: "1 4 6 5",
@@ -87,6 +92,7 @@
         publisher: "",
         key: "F",
         meter: "4/4",
+        bpm: 110,
         difficulty: "mid",
         chords: "1,4,5",
         progression: "1+4 1 5 1 1+4 1 5 1 4 1 5 5 1 4 5 1",
@@ -98,6 +104,7 @@
         publisher: "",
         key: "C",
         meter: "3/4",
+        bpm: 110,
         difficulty: "easy",
         chords: "1,4,5",
         progression: "1 5 1 5 1 4 5 1 5 1 4 5 1 4 5 1",
@@ -109,6 +116,7 @@
         publisher: "",
         key: "F",
         meter: "4/4",
+        bpm: 110,
         difficulty: "mid",
         chords: "1,2,4,5",
         progression: "1 4 2 5 1 4 5 1+5 1 4 5 1 4 1 5 1 4 1 2 5 1 4 2 5 1 2 5 1 2 5 1 1",
@@ -121,6 +129,7 @@
         publisher: "",
         key: "F",
         meter: "4/4",
+        bpm: 110,
         difficulty: "mid",
         chords: "1,2,4,5",
         progression: "1 1 1 5 1 1 1+5 1 4 1 2 5 1 2 1+5 1",
@@ -132,6 +141,7 @@
         publisher: "",
         key: "F",
         meter: "4/4",
+        bpm: 110,
         difficulty: "hard",
         chords: "1,2,4,5,6",
         progression: "1 6 4 2+5 1 6 4+5 1 4+2 1+6 2 5 4 2 4+5 1",
@@ -143,6 +153,7 @@
         publisher: "",
         key: "C",
         meter: "4/4",
+        bpm: 110,
         difficulty: "hard",
         chords: "1,2,3,4,5,6",
         progression: "_ 2 5 3 6 2 5 1 1 4 5 3 6 2 1 4 5 4 4+5 3 6 2 1 5(3)+1(1) 1 4 4+5 3 6 2 1 4(3)+5(1) 4 5 1",
@@ -154,6 +165,7 @@
         publisher: "",
         key: "D",
         meter: "4/4",
+        bpm: 110,
         difficulty: "hard",
         chords: "1,4,5,6",
         progression: "1 4 1 5 1 4 1(1.5)+5(2.5) 1 1 4 1 5 1 4 1(1.5)+5(2.5) 1 1 4 1 5 1 4 1(1.5)+5(2.5) 1 1 4 1 5 1 4 1(1.5)+5(2.5) 1 1 4 1 5 1 4 1(1.5)+5(2.5) 1 6(2.5)+5(1.5) 1",
@@ -166,6 +178,7 @@
         publisher: "",
         key: "D",
         meter: "4/4",
+        bpm: 110,
         difficulty: "hard",
         chords: "1,4,5,6",
         progression: "1+5 6 4+5 1 1+5 6 4+5 1 4+5 1(1)+5(1)+6(2) 4+5 1 1+5 6 4+5 1",
