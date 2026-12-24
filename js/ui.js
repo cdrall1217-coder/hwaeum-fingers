@@ -173,14 +173,60 @@
     return btn;
   }
 
-  function chip(ev, index, s) {
+  function eventDuration(ev, beatsPerBar) {
+    const measures = Math.max(0, Number(ev && ev.measures) || 0);
+    const beats = Math.max(0, Number(ev && ev.beats) || 0);
+    return measures * beatsPerBar + beats;
+  }
+
+  function groupProgressionMeasures(progression, beatsPerBar) {
+    const bar = Math.max(1, Number(beatsPerBar) || 4);
+    const measures = [];
+    let current = null;
+
+    function finishMeasure() {
+      if (current && current.segments.length) measures.push(current);
+      current = null;
+    }
+
+    (progression || []).forEach((ev, index) => {
+      if (!ev) return;
+      let remain = eventDuration(ev, bar);
+      if (!(remain > 0)) return;
+      let consumed = 0;
+      while (remain > 1e-9) {
+        if (!current) current = { segments: [], filled: 0 };
+        const take = Math.min(remain, bar - current.filled);
+        current.segments.push({
+          index,
+          ev,
+          beats: take,
+          eventOffset: consumed,
+        });
+        current.filled += take;
+        remain -= take;
+        consumed += take;
+        if (current.filled >= bar - 1e-9) finishMeasure();
+      }
+    });
+    finishMeasure();
+    return measures;
+  }
+
+  function chip(segment, s, measureBeats) {
+    const ev = segment.ev;
     const chord = HF.theory.chordById(ev.chordId, s.customChords);
+    const share = measureBeats > 0 ? (segment.beats / measureBeats) * 100 : 100;
     const btn = el("button", {
       type: "button",
       class: "chip",
       "data-action": "preview-event",
-      "data-index": String(index),
+      "data-index": String(segment.index),
+      "data-seg-start": String(segment.eventOffset),
+      "data-seg-beats": String(segment.beats),
     });
+    btn.style.flex = "none";
+    btn.style.width = share + "%";
     btn.append(el("span", { class: "fill", "aria-hidden": "true" }));
     if (ev.section) btn.append(el("span", { class: "chip-sec" }, ev.section));
     const label = el("span", { class: "label" });
@@ -189,13 +235,25 @@
     return btn;
   }
 
+  function measureButton(measure, s) {
+    const wrap = el("div", {
+      class: "measure" + (measure.segments.length > 1 ? " is-split" : ""),
+    });
+    const measureBeats = measure.filled || measure.segments.reduce((sum, segment) => sum + segment.beats, 0);
+    measure.segments.forEach((segment) => wrap.append(chip(segment, s, measureBeats)));
+    return wrap;
+  }
+
   function renderDock() {
     const dock = document.getElementById("dock");
     const s = state();
     dock.replaceChildren();
     if (s.mode === "auto") {
       const prog = el("div", { class: "prog" });
-      s.progression.forEach((ev, index) => prog.append(chip(ev, index, s)));
+      const beatsPerBar = (s.timeSignature && s.timeSignature[0]) || 4;
+      groupProgressionMeasures(s.progression, beatsPerBar).forEach((measure) => {
+        prog.append(measureButton(measure, s));
+      });
       const beats = el("div", { class: "beats", id: "beats" });
       for (let i = 0; i < s.timeSignature[0]; i += 1) {
         beats.append(el("span", { class: i === 0 ? "dot is-accent" : "dot" }));
@@ -895,23 +953,38 @@
     }
   }
 
+  function chipIsCurrent(chipEl, rt) {
+    if (!(rt.playing && !rt.countingIn)) return false;
+    if (Number(chipEl.dataset.index) !== rt.progIndex) return false;
+    const start = Number(chipEl.dataset.segStart) || 0;
+    const len = Number(chipEl.dataset.segBeats) || rt.eventBeats || 1;
+    const beat = Number(rt.eventBeat) || 0;
+    return beat + 1e-6 >= start && beat < start + len - 1e-9;
+  }
+
   function paintChips() {
     const rt = HF.runtime;
     document.querySelectorAll(".chip").forEach((chipEl) => {
       const index = Number(chipEl.dataset.index);
-      const current = rt.playing && !rt.countingIn && index === rt.progIndex;
+      const current = chipIsCurrent(chipEl, rt);
       chipEl.classList.toggle("is-current", current);
       chipEl.classList.toggle("is-armed", !!(rt.playing && rt.countingIn && index === rt.progIndex));
       const fill = chipEl.querySelector(".fill");
       if (fill) {
-        const pct = current && rt.eventBeats ? Math.min(100, ((rt.eventBeat + 1) / rt.eventBeats) * 100) : 0;
+        const start = Number(chipEl.dataset.segStart) || 0;
+        const len = Number(chipEl.dataset.segBeats) || rt.eventBeats || 1;
+        const local = (Number(rt.eventBeat) || 0) - start;
+        const pct = current ? Math.min(100, Math.max(0, ((local + 1) / len) * 100)) : 0;
         fill.style.width = pct + "%";
       }
     });
-    if (rt.playing && !rt.countingIn && rt.scrolledIndex !== rt.progIndex) {
-      rt.scrolledIndex = rt.progIndex;
+    const scrollKey = rt.playing && !rt.countingIn
+      ? String(rt.progIndex) + ":" + String(rt.eventBeat || 0)
+      : "";
+    if (scrollKey && rt.scrolledIndex !== scrollKey) {
+      rt.scrolledIndex = scrollKey;
       const current = document.querySelector(".chip.is-current");
-      scrollChildX(current && current.parentElement, current, "center");
+      scrollChildX(document.querySelector(".prog"), current, "center");
     }
   }
 
