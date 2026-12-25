@@ -29,7 +29,7 @@
       metronome: true,
       showBass: false,
       customChords: [],
-      voicings: HF.voicings.factory(),
+      voicings: HF.voicings.forKey("C"),
       enabledChordIds: ["1", "2", "3", "4", "5", "6", "57"],
       progression: [],
       ...partial,

@@ -18,7 +18,7 @@
       showBass: false,
       enabledChordIds: core.enabledChordIds.slice(),
       customChords: [],
-      voicings: structuredClone(core.voicings),
+      voicings: HF.voicings.forKey(core.key),
       currentChordId: core.progression[0].chordId,
       key: core.key,
       octave: core.octave,
@@ -54,10 +54,7 @@
     if (!state.enabledChordIds.length) state.enabledChordIds = base.enabledChordIds.slice();
     state.voicings = state.voicings || {};
     chords.forEach((chord) => {
-      const v = state.voicings[chord.id];
-      if (!v || !v.p1 || !v.p2 || !v.p3 || !v.bass) {
-        state.voicings[chord.id] = HF.voicings.forChord(chord);
-      }
+      state.voicings[chord.id] = HF.voicings.ensureVoicing(state.voicings[chord.id], chord, state.key);
     });
     state.progression = (state.progression || []).filter((ev) => ev && (ev.empty || typeof ev.chordId === "string"));
     if (state.currentChordId && !ids.has(state.currentChordId)) {

@@ -225,6 +225,21 @@ body.drawer-open #app {
   white-space: nowrap;
 }
 
+.syllable-next {
+  position: absolute;
+  right: 8%;
+  top: calc((100% - 1em) * var(--next-pitch-place, 0.5));
+  font-size: clamp(16px, 3.4vh, 30px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  opacity: 0.42;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.syllable-next.is-empty { display: none; }
+
 .stage[data-count="2"] .syllable { font-size: min(34vh, 22vw); }
 .stage[data-count="4"] .syllable { font-size: min(22vh, 11vw); }
 .syllable.long { font-size: min(18vh, 10vw); }

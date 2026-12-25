@@ -18,9 +18,42 @@
   const source = HF.voicingSource;
   const external = source && source.chords;
   const HAND = source && source.replace && external ? external : Object.assign({}, TEST, external || {});
+  const MELODY = ["p1", "p2", "p3"];
 
   function cloneVoicing(v) {
-    return { p1: v.p1, p2: v.p2, p3: v.p3, bass: v.bass };
+    const next = { p1: v.p1, p2: v.p2, p3: v.p3, bass: v.bass };
+    if (v.midi && typeof v.midi === "object") {
+      next.midi = {
+        p1: v.midi.p1,
+        p2: v.midi.p2,
+        p3: v.midi.p3,
+        bass: v.midi.bass,
+      };
+    }
+    return next;
+  }
+
+  function midiTable(keyId) {
+    const table = HF.keyVoicingMidi || {};
+    return table[keyId] || table.C || {};
+  }
+
+  function designatedMidi(chordId, keyId) {
+    const row = midiTable(keyId)[chordId];
+    if (!row) return null;
+    return { p1: row.p1, p2: row.p2, p3: row.p3 };
+  }
+
+  function midiFromSyllable(syllableId, keyId, nearMidi) {
+    if (!syllableId) return null;
+    const target = Number.isFinite(nearMidi) ? nearMidi : 64;
+    let best = null;
+    for (let octave = 2; octave <= 6; octave += 1) {
+      const midi = T.midiFor(syllableId, keyId, octave);
+      if (midi == null) continue;
+      if (best == null || Math.abs(midi - target) < Math.abs(best - target)) best = midi;
+    }
+    return best;
   }
 
   // 손 보이싱이 없는 화음용. 3성부는 뿌리·3음·(7화음은 7음, 아니면 5음).
@@ -49,18 +82,68 @@
     };
   }
 
-  function forChord(chord) {
-    if (HAND[chord.id]) return cloneVoicing(HAND[chord.id]);
-    return generated(chord);
+  function forChord(chord, keyId) {
+    const base = HAND[chord.id] ? cloneVoicing(HAND[chord.id]) : generated(chord);
+    const midi = designatedMidi(chord.id, keyId || "C");
+    if (midi) base.midi = midi;
+    return base;
   }
 
-  function factory(custom) {
+  function factory(custom, keyId) {
     const map = {};
     T.allChords(custom).forEach((chord) => {
-      map[chord.id] = forChord(chord);
+      map[chord.id] = forChord(chord, keyId);
     });
     return map;
   }
 
-  HF.voicings = { HAND, forChord, factory };
+  function forKey(keyId, custom) {
+    return factory(custom, keyId);
+  }
+
+  function ensureVoicing(voicing, chord, keyId) {
+    const designated = forChord(chord, keyId);
+    const next = cloneVoicing(voicing && voicing.p1 ? voicing : designated);
+    if (!next.p1) next.p1 = designated.p1;
+    if (!next.p2) next.p2 = designated.p2;
+    if (!next.p3) next.p3 = designated.p3;
+    if (!next.bass) next.bass = designated.bass;
+    next.midi = next.midi || {};
+    MELODY.forEach((part) => {
+      if (Number.isFinite(Number(next.midi[part]))) {
+        next.midi[part] = Number(next.midi[part]);
+        return;
+      }
+      if (designated.midi && next[part] === designated[part]) {
+        next.midi[part] = designated.midi[part];
+        return;
+      }
+      next.midi[part] = midiFromSyllable(next[part], keyId, designated.midi && designated.midi[part]);
+    });
+    return next;
+  }
+
+  function retuneVoicing(voicing, chord, keyId) {
+    const next = ensureVoicing(voicing, chord, keyId);
+    const designated = forChord(chord, keyId);
+    MELODY.forEach((part) => {
+      if (designated.midi && next[part] === designated[part]) {
+        next.midi[part] = designated.midi[part];
+        return;
+      }
+      next.midi[part] = midiFromSyllable(next[part], keyId, next.midi[part]);
+    });
+    return next;
+  }
+
+  HF.voicings = {
+    HAND,
+    forChord,
+    factory,
+    forKey,
+    ensureVoicing,
+    retuneVoicing,
+    midiFromSyllable,
+    designatedMidi,
+  };
 })(typeof window !== "undefined" ? window : globalThis);

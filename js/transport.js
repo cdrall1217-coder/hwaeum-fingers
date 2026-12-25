@@ -52,8 +52,9 @@
     partIds.forEach((partId) => {
       const syllableId = voicing[partId];
       if (!syllableId) return;
+      const stored = voicing.midi && voicing.midi[partId];
       const oct = state.octave + (state.partOctaves[partId] || 0);
-      const midi = HF.theory.midiFor(syllableId, state.key, oct);
+      const midi = Number.isFinite(Number(stored)) ? Number(stored) : HF.theory.midiFor(syllableId, state.key, oct);
       if (midi == null) return;
       notes.push({ partId, syllableId, midi });
     });
@@ -191,7 +192,9 @@
     events.forEach((ev) => {
       if (!ev.chordId) return;
       const voicing = state.voicings[ev.chordId] || {};
-      Object.keys(voicing).forEach((part) => syllables.push(voicing[part]));
+      ["p1", "p2", "p3", "bass"].forEach((part) => {
+        if (voicing[part]) syllables.push(voicing[part]);
+      });
     });
     const token = transport.playToken + 1;
     transport.playToken = token;

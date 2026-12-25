@@ -74,8 +74,38 @@
     const voicing = s.voicings[id] || {};
     const syllableId = voicing[partId];
     if (!syllableId) return null;
+    const stored = voicing.midi && voicing.midi[partId];
+    if (Number.isFinite(Number(stored))) return Number(stored);
     const octave = s.octave + ((s.partOctaves && s.partOctaves[partId]) || 0);
     return HF.theory.midiFor(syllableId, s.key, octave);
+  }
+
+  function nextPreviewChordId(s) {
+    if (s.mode !== "auto") return "";
+    const progression = s.progression || [];
+    const start = Math.max(0, Number(HF.runtime.progIndex) || 0);
+    for (let i = start + 1; i < progression.length; i += 1) {
+      const ev = progression[i];
+      if (ev && ev.chordId) return ev.chordId;
+    }
+    return "";
+  }
+
+  function nextSyllableLabel(s, partId) {
+    const chordId = nextPreviewChordId(s);
+    if (!chordId) return "";
+    const voicing = s.voicings[chordId] || {};
+    return HF.theory.syllableLabel(voicing[partId]);
+  }
+
+  function applyNextPitch(node, s, partId, bounds) {
+    if (!node) return;
+    const chordId = nextPreviewChordId(s);
+    const midi = chordId ? partMidi(s, partId, chordId) : null;
+    const place = pitchPlace(midi, bounds || pitchBounds(s));
+    node.style.setProperty("--next-pitch-place", String(place));
+    if (midi == null) node.removeAttribute("data-midi");
+    else node.setAttribute("data-midi", String(midi));
   }
 
   function pitchBounds(s) {
@@ -194,10 +224,16 @@
       });
       btn.style.background = part.color;
       btn.style.color = part.ink;
+      const nextLabel = nextSyllableLabel(s, id);
       const syllable = el("span", { class: "syllable" + (label.length > 1 ? " long" : "") }, [
         el("span", { class: "syllable-name" }, label),
+        el("span", {
+          class: "syllable-next" + (nextLabel ? "" : " is-empty"),
+          "aria-hidden": "true",
+        }, nextLabel),
       ]);
       applySyllablePitch(syllable, s, id, bounds);
+      applyNextPitch(syllable.querySelector(".syllable-next"), s, id, bounds);
       btn.append(
         el("span", { class: "part-name" }, part.name),
         syllable,
@@ -978,6 +1014,15 @@
         syl.classList.toggle("long", label.length > 1);
       }
       applySyllablePitch(syl, s, id, bounds);
+      let next = syl.querySelector(".syllable-next");
+      if (!next) {
+        next = el("span", { class: "syllable-next", "aria-hidden": "true" });
+        syl.append(next);
+      }
+      const nextLabel = nextSyllableLabel(s, id);
+      if (next.textContent !== nextLabel) next.textContent = nextLabel;
+      next.classList.toggle("is-empty", !nextLabel);
+      applyNextPitch(next, s, id, bounds);
     });
   }
 
@@ -1194,11 +1239,15 @@
     if (!preset) return;
     if (HF.transport.isPlaying()) HF.transport.stop();
     HF.state.update((s) => {
-      if (preset.kind === "user") {
-        if (preset.voicings) s.voicings = structuredClone(preset.voicings);
-        if (preset.customChords) s.customChords = structuredClone(preset.customChords);
+      if (preset.kind === "user" && preset.customChords) {
+        s.customChords = structuredClone(preset.customChords);
       }
       if (preset.key) s.key = preset.key;
+      if (preset.kind === "user") {
+        if (preset.voicings) s.voicings = structuredClone(preset.voicings);
+      } else {
+        s.voicings = HF.voicings.forKey(s.key, s.customChords);
+      }
       if (preset.timeSignature) s.timeSignature = preset.timeSignature.slice();
       if (preset.bpm != null && preset.bpm !== "") s.bpm = Number(preset.bpm);
       if (preset.enabledChordIds) s.enabledChordIds = preset.enabledChordIds.slice();
@@ -1208,7 +1257,7 @@
       s.activePresetId = preset.id;
       s.pieceTitle = (preset.kind === "song" || preset.kind === "user") ? (preset.title || "") : "";
       HF.theory.allChords(s.customChords).forEach((chord) => {
-        if (!s.voicings[chord.id]) s.voicings[chord.id] = HF.voicings.forChord(chord);
+        s.voicings[chord.id] = HF.voicings.ensureVoicing(s.voicings[chord.id], chord, s.key);
       });
     });
     HF.runtime.presetOpen = false;
@@ -1458,7 +1507,7 @@
         const known = HF.theory.chordById(chord.id, st.customChords);
         if (!known) st.customChords.push(chord);
         if (!st.voicings[chord.id]) {
-          st.voicings[chord.id] = HF.voicings.forChord(HF.theory.chordById(chord.id, st.customChords) || chord);
+          st.voicings[chord.id] = HF.voicings.forChord(HF.theory.chordById(chord.id, st.customChords) || chord, st.key);
         }
         if (!st.enabledChordIds.includes(chord.id)) st.enabledChordIds.push(chord.id);
         st.currentChordId = chord.id;
@@ -1482,7 +1531,13 @@
       const id = currentVoicingId(s);
       edit((st) => {
         if (!st.voicings[id]) st.voicings[id] = { p1: "do", p2: "do", p3: "do", bass: "do" };
-        st.voicings[id][node.dataset.part] = node.dataset.syl;
+        const partId = node.dataset.part;
+        const previous = st.voicings[id].midi && st.voicings[id].midi[partId];
+        st.voicings[id][partId] = node.dataset.syl;
+        st.voicings[id].midi = st.voicings[id].midi || {};
+        if (partId === "p1" || partId === "p2" || partId === "p3") {
+          st.voicings[id].midi[partId] = HF.voicings.midiFromSyllable(node.dataset.syl, st.key, previous);
+        }
         if (!HF.transport.isPlaying()) st.currentChordId = id;
       });
       renderAll();
@@ -1492,7 +1547,7 @@
       const id = currentVoicingId(s);
       edit((st) => {
         const chord = HF.theory.chordById(id, st.customChords);
-        if (chord) st.voicings[id] = HF.voicings.forChord(chord);
+        if (chord) st.voicings[id] = HF.voicings.forChord(chord, st.key);
       });
       renderAll();
       return;
@@ -1546,7 +1601,12 @@
       return;
     }
     if (action === "set-key") {
-      changeTiming((st) => { st.key = node.dataset.key; });
+      changeTiming((st) => {
+        st.key = node.dataset.key;
+        HF.theory.allChords(st.customChords).forEach((chord) => {
+          st.voicings[chord.id] = HF.voicings.retuneVoicing(st.voicings[chord.id], chord, st.key);
+        });
+      });
       return;
     }
     if (action === "set-pron") {
