@@ -98,41 +98,49 @@
     return HF.theory.syllableLabel(voicing[partId]);
   }
 
-  function applyNextPitch(node, s, partId, bounds) {
+  // 표시 자리. 아래 낮은 시부터 위 라까지 일곱 칸을 같은 간격으로 둔다.
+  const SYLLABLE_SLOT = {
+    ti: 0,
+    te: 0,
+    do: 1,
+    di: 1.5,
+    re: 2,
+    me: 2.5,
+    mi: 3,
+    fa: 4,
+    fi: 4.5,
+    sol: 5,
+    le: 5.5,
+    la: 6,
+  };
+
+  function partSyllableId(s, partId, chordId) {
+    const id = chordId || s.currentChordId;
+    if (!id) return "";
+    const voicing = s.voicings[id] || {};
+    return voicing[partId] || "";
+  }
+
+  function syllablePlace(syllableId) {
+    const slot = SYLLABLE_SLOT[syllableId];
+    if (!Number.isFinite(slot)) return 0.5;
+    return (6 - slot) / 6;
+  }
+
+  function applyNextPitch(node, s, partId) {
     if (!node) return;
     const chordId = nextPreviewChordId(s);
     const midi = chordId ? partMidi(s, partId, chordId) : null;
-    const place = pitchPlace(midi, bounds || pitchBounds(s));
+    const place = syllablePlace(chordId ? partSyllableId(s, partId, chordId) : "");
     node.style.setProperty("--next-pitch-place", String(place));
     if (midi == null) node.removeAttribute("data-midi");
     else node.setAttribute("data-midi", String(midi));
   }
 
-  function pitchBounds(s) {
-    let min = Infinity;
-    let max = -Infinity;
-    const parts = ["p1", "p2", "p3", "bass"];
-    Object.keys(s.voicings || {}).forEach((chordId) => {
-      parts.forEach((partId) => {
-        const midi = partMidi(s, partId, chordId);
-        if (midi == null) return;
-        if (midi < min) min = midi;
-        if (midi > max) max = midi;
-      });
-    });
-    if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 60, max: 72 };
-    return { min, max };
-  }
-
-  function pitchPlace(midi, bounds) {
-    if (midi == null || !bounds || bounds.max <= bounds.min) return 0.5;
-    return (bounds.max - midi) / (bounds.max - bounds.min);
-  }
-
-  function applySyllablePitch(node, s, partId, bounds) {
+  function applySyllablePitch(node, s, partId) {
     if (!node) return;
     const midi = partMidi(s, partId);
-    const place = pitchPlace(midi, bounds || pitchBounds(s));
+    const place = syllablePlace(partSyllableId(s, partId));
     node.style.setProperty("--pitch-place", String(place));
     if (midi == null) node.removeAttribute("data-midi");
     else node.setAttribute("data-midi", String(midi));
@@ -212,7 +220,6 @@
     const parts = visibleParts(s);
     stage.dataset.count = String(parts.length);
     stage.replaceChildren();
-    const bounds = pitchBounds(s);
     parts.forEach((id) => {
       const part = HF.theory.PART_BY_ID[id];
       const label = stageSyllable(s, id);
@@ -232,8 +239,8 @@
           "aria-hidden": "true",
         }, nextLabel),
       ]);
-      applySyllablePitch(syllable, s, id, bounds);
-      applyNextPitch(syllable.querySelector(".syllable-next"), s, id, bounds);
+      applySyllablePitch(syllable, s, id);
+      applyNextPitch(syllable.querySelector(".syllable-next"), s, id);
       btn.append(
         el("span", { class: "part-name" }, part.name),
         syllable,
@@ -1004,7 +1011,6 @@
       renderStage();
       return;
     }
-    const bounds = pitchBounds(s);
     parts.forEach((id, index) => {
       const label = stageSyllable(s, id);
       const syl = buttons[index].querySelector(".syllable");
@@ -1013,7 +1019,7 @@
         name.textContent = label;
         syl.classList.toggle("long", label.length > 1);
       }
-      applySyllablePitch(syl, s, id, bounds);
+      applySyllablePitch(syl, s, id);
       let next = syl.querySelector(".syllable-next");
       if (!next) {
         next = el("span", { class: "syllable-next", "aria-hidden": "true" });
@@ -1022,7 +1028,7 @@
       const nextLabel = nextSyllableLabel(s, id);
       if (next.textContent !== nextLabel) next.textContent = nextLabel;
       next.classList.toggle("is-empty", !nextLabel);
-      applyNextPitch(next, s, id, bounds);
+      applyNextPitch(next, s, id);
     });
   }
 
