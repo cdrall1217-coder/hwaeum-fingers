@@ -69,6 +69,46 @@
     return HF.theory.syllableLabel(voicing[partId]);
   }
 
+  function partMidi(s, partId, chordId) {
+    const id = chordId || s.currentChordId;
+    if (!id) return null;
+    const voicing = s.voicings[id] || {};
+    const syllableId = voicing[partId];
+    if (!syllableId) return null;
+    const octave = s.octave + ((s.partOctaves && s.partOctaves[partId]) || 0);
+    return HF.theory.midiFor(syllableId, s.key, octave);
+  }
+
+  function pitchBounds(s) {
+    let min = Infinity;
+    let max = -Infinity;
+    const parts = ["p1", "p2", "p3", "bass"];
+    Object.keys(s.voicings || {}).forEach((chordId) => {
+      parts.forEach((partId) => {
+        const midi = partMidi(s, partId, chordId);
+        if (midi == null) return;
+        if (midi < min) min = midi;
+        if (midi > max) max = midi;
+      });
+    });
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 60, max: 72 };
+    return { min, max };
+  }
+
+  function pitchPlace(midi, bounds) {
+    if (midi == null || !bounds || bounds.max <= bounds.min) return 0.5;
+    return (bounds.max - midi) / (bounds.max - bounds.min);
+  }
+
+  function applySyllablePitch(node, s, partId, bounds) {
+    if (!node) return;
+    const midi = partMidi(s, partId);
+    const place = pitchPlace(midi, bounds || pitchBounds(s));
+    node.style.setProperty("--pitch-place", String(place));
+    if (midi == null) node.removeAttribute("data-midi");
+    else node.setAttribute("data-midi", String(midi));
+  }
+
   function enabledChords(s) {
     const want = new Set(s.enabledChordIds);
     return HF.theory.allChords(s.customChords).filter((chord) => want.has(chord.id));
@@ -143,6 +183,7 @@
     const parts = visibleParts(s);
     stage.dataset.count = String(parts.length);
     stage.replaceChildren();
+    const bounds = pitchBounds(s);
     parts.forEach((id) => {
       const part = HF.theory.PART_BY_ID[id];
       const label = stageSyllable(s, id);
@@ -154,9 +195,13 @@
       });
       btn.style.background = part.color;
       btn.style.color = part.ink;
+      const syllable = el("span", { class: "syllable" + (label.length > 1 ? " long" : "") }, [
+        el("span", { class: "syllable-name" }, label),
+      ]);
+      applySyllablePitch(syllable, s, id, bounds);
       btn.append(
         el("span", { class: "part-name" }, part.name),
-        el("span", { class: "syllable" + (label.length > 1 ? " long" : "") }, label),
+        syllable,
       );
       stage.append(btn);
     });
@@ -912,13 +957,16 @@
       renderStage();
       return;
     }
+    const bounds = pitchBounds(s);
     parts.forEach((id, index) => {
       const label = stageSyllable(s, id);
       const syl = buttons[index].querySelector(".syllable");
-      if (syl.textContent !== label) {
-        syl.textContent = label;
+      const name = syl.querySelector(".syllable-name") || syl;
+      if (name.textContent !== label) {
+        name.textContent = label;
         syl.classList.toggle("long", label.length > 1);
       }
+      applySyllablePitch(syl, s, id, bounds);
     });
   }
 
