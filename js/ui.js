@@ -15,8 +15,7 @@
     ["parts", "파트"],
     ["chords", "화음"],
     ["voicing", "보이싱"],
-    ["prog", "진행"],
-    ["sound", "소리"],
+    ["playback", "재생"],
   ];
 
   function catalog() {
@@ -477,6 +476,19 @@
     return wrap;
   }
 
+  function keyButtons(s) {
+    const keys = el("div", { class: "key-grid" });
+    HF.theory.KEYS.forEach((key) => {
+      keys.append(el("button", {
+        type: "button",
+        class: "key-btn" + (s.key === key.id ? " on" : ""),
+        "data-action": "set-key",
+        "data-key": key.id,
+      }, key.label));
+    });
+    return keys;
+  }
+
   function renderVoicing(s) {
     const id = currentVoicingId(s);
     const chord = HF.theory.chordById(id, s.customChords);
@@ -487,7 +499,11 @@
       if (item.id === id) opt.selected = true;
       select.append(opt);
     });
-    const wrap = el("div", null, [select]);
+    const wrap = el("div", null, [
+      el("p", { class: "group-label" }, "조성"),
+      keyButtons(s),
+      select,
+    ]);
     ["p1", "p2", "p3", "bass"].forEach((partId) => {
       const part = HF.theory.PART_BY_ID[partId];
       const name = el("div", { class: "voice-name" }, part.name);
@@ -645,32 +661,17 @@
     ]);
   }
 
-  function renderSound(s) {
-    const keys = el("div", { class: "key-grid" });
-    HF.theory.KEYS.forEach((key) => {
-      keys.append(el("button", {
+  function renderPlayback(s) {
+    const meters = el("div", { class: "meters" });
+    HF.theory.METERS.forEach((meter) => {
+      const on = s.timeSignature[0] === meter.beats && s.timeSignature[1] === meter.unit;
+      meters.append(el("button", {
         type: "button",
-        class: "key-btn" + (s.key === key.id ? " on" : ""),
-        "data-action": "set-key",
-        "data-key": key.id,
-      }, key.label));
-    });
-    const prons = el("div", { class: "prons" });
-    HF.theory.PRONUNCIATIONS.forEach((name) => {
-      prons.append(el("button", {
-        type: "button",
-        class: "pron" + (s.pronunciation === name ? " on" : ""),
-        "data-action": "set-pron",
-        "data-pron": name,
-      }, name));
-    });
-    const octaves = el("div", { class: "stack" });
-    ["p1", "p2", "p3", "bass"].forEach((id) => {
-      octaves.append(settingRow(HF.theory.PART_BY_ID[id].name, stepper(
-        s.partOctaves[id],
-        { "data-action": "part-octave", "data-part": id, "data-delta": "-1", "aria-label": "옥타브 내리기" },
-        { "data-action": "part-octave", "data-part": id, "data-delta": "1", "aria-label": "옥타브 올리기" },
-      )));
+        class: "meter" + (on ? " on" : ""),
+        "data-action": "set-meter",
+        "data-beats": String(meter.beats),
+        "data-unit": String(meter.unit),
+      }, meter.label));
     });
     const voices = el("div", { class: "stack" });
     ["p1", "p2", "p3", "bass"].forEach((id) => {
@@ -681,17 +682,28 @@
       })));
     });
     return el("div", null, [
-      el("p", { class: "group-label" }, "조성"),
-      keys,
-      settingRow("옥타브", stepper(
-        s.octave,
-        { "data-action": "octave", "data-delta": "-1", "aria-label": "옥타브 내리기" },
-        { "data-action": "octave", "data-delta": "1", "aria-label": "옥타브 올리기" },
-      )),
-      el("p", { class: "group-label" }, "파트 옥타브"),
-      octaves,
-      el("p", { class: "group-label" }, "발음"),
-      prons,
+      el("p", { class: "group-label" }, "재생 설정"),
+      el("div", { class: "stack" }, [
+        el("span", { class: "set-label" }, "박자"),
+        meters,
+      ]),
+      settingRow("BPM", el("input", {
+        type: "number",
+        min: "40",
+        max: "220",
+        value: String(s.bpm),
+        "data-field": "bpm",
+        "aria-label": "BPM",
+        style: "width:88px",
+      })),
+      settingRow("메트로놈", switchBtn(s.metronome, { "data-action": "toggle-metronome", "aria-label": "메트로놈" })),
+      settingRow("예비박", el("div", { class: "meters" }, [1, 2].map((bars) => el("button", {
+        type: "button",
+        class: "meter" + (s.countInBars === bars ? " on" : ""),
+        "data-action": "countin-bars",
+        "data-bars": String(bars),
+      }, bars + "마디")))),
+      el("p", { class: "group-label" }, "소리 설정"),
       settingRow("음량", el("input", {
         type: "range",
         min: "0",
@@ -705,9 +717,8 @@
         "data-action": "toggle-sound-on-change",
         "aria-label": "전환할 때 듣기",
       })),
-      el("p", { class: "group-label" }, "자동 재생"),
+      el("p", { class: "group-label" }, "성부별 자동 재생"),
       voices,
-      el("button", { type: "button", class: "text-btn", "data-action": "listen-all" }, "전체 화음 듣기"),
     ]);
   }
 
@@ -893,6 +904,7 @@
         "data-mode": "auto",
       }, "자동"),
     ]));
+    if (!TABS.some(([id]) => id === HF.runtime.drawerTab)) HF.runtime.drawerTab = "parts";
     const tabs = document.getElementById("tabs");
     tabs.replaceChildren();
     TABS.forEach(([id, label]) => {
@@ -909,8 +921,7 @@
       parts: renderParts,
       chords: renderChords,
       voicing: renderVoicing,
-      prog: renderProgression,
-      sound: renderSound,
+      playback: renderPlayback,
     }[HF.runtime.drawerTab] || renderParts;
     body.replaceChildren(view(s));
     HF.runtime.renderedTab = HF.runtime.drawerTab;
